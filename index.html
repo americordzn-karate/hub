@@ -318,6 +318,24 @@
       transition: background .2s, border-color .2s, transform .2s;
     }
 
+    button.option {
+      width: 100%;
+      font: inherit;
+      font-size: .88rem;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .option.back { color: var(--muted); }
+
+    .status {
+      font-size: .8rem;
+      color: var(--muted);
+      text-align: center;
+      padding: .6rem;
+      letter-spacing: .04em;
+    }
+
     .option span:last-child { color: var(--muted); transition: color .2s, transform .2s; }
 
     .option:hover {
@@ -519,7 +537,7 @@
     asist: {
       title: 'Asistencias',
       items: [
-        { label: 'NFC y QR', url: 'https://americordzn-karate.github.io/asistencia/' },
+        { label: 'Face ID - QR - NFC', submenu: 'sucursales' },
         { label: 'Poli',     url: 'https://americordzn-karate.github.io/poli/?token=PtG2FdA' }
       ]
     }
@@ -531,29 +549,88 @@
   const closeBtn = document.getElementById('modal-close');
   let lastTrigger = null;
 
+  const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwX5w8iiwkJVbGtpz-5f20U9jue2MC0vouE3blkHXo9CIMqg9bvCZrAYE8WKxH4gXGWzg/exec';
+  let vistaActual = 0;
+
+  function crearEnlace(label, url) {
+    const a = document.createElement('a');
+    a.className = 'option';
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.innerHTML = '<span></span><span>›</span>';
+    a.firstChild.textContent = label;
+    a.addEventListener('click', closeMenu);
+    return a;
+  }
+
+  function crearBoton(label, simbolo, onClick, extraClase) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'option' + (extraClase ? ' ' + extraClase : '');
+    b.innerHTML = '<span></span><span></span>';
+    b.children[0].textContent = label;
+    b.children[1].textContent = simbolo;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function renderMenu(menu) {
+    vistaActual++;
+    titleEl.textContent = menu.title;
+    optsEl.innerHTML = '';
+    menu.items.forEach(item => {
+      if (item.submenu === 'sucursales') {
+        optsEl.appendChild(crearBoton(item.label, '⌄', () => mostrarSucursales(menu, item.label)));
+      } else {
+        optsEl.appendChild(crearEnlace(item.label, item.url));
+      }
+    });
+  }
+
+  function mostrarSucursales(menuPadre, titulo) {
+    const miVista = ++vistaActual;
+    titleEl.textContent = titulo;
+    optsEl.innerHTML = '';
+    optsEl.appendChild(crearBoton('‹ Volver', '', () => renderMenu(menuPadre), 'back'));
+
+    const estado = document.createElement('p');
+    estado.className = 'status';
+    estado.textContent = 'Cargando sucursales…';
+    optsEl.appendChild(estado);
+
+    fetch(SCRIPT_URL + '?accion=sucursalesAsistencia')
+      .then(r => r.json())
+      .then(data => {
+        if (miVista !== vistaActual) return;
+        estado.remove();
+        if (!data || !data.success) throw new Error('respuesta');
+        if (!data.sucursales.length) {
+          estado.textContent = 'No hay sucursales disponibles.';
+          optsEl.appendChild(estado);
+          return;
+        }
+        data.sucursales.forEach(s => optsEl.appendChild(crearEnlace(s.nombre, s.url)));
+      })
+      .catch(() => {
+        if (miVista !== vistaActual) return;
+        estado.textContent = 'No se pudieron cargar las sucursales. Intente de nuevo.';
+        if (!estado.isConnected) optsEl.appendChild(estado);
+      });
+  }
+
   function openMenu(key, trigger) {
     const menu = MENUS[key];
     if (!menu) return;
     lastTrigger = trigger;
-    titleEl.textContent = menu.title;
-    optsEl.innerHTML = '';
-    menu.items.forEach(item => {
-      const a = document.createElement('a');
-      a.className = 'option';
-      a.href = item.url;
-      a.target = '_blank';
-      a.rel = 'noopener';
-      a.innerHTML = '<span></span><span>›</span>';
-      a.firstChild.textContent = item.label;
-      a.addEventListener('click', closeMenu);
-      optsEl.appendChild(a);
-    });
+    renderMenu(menu);
     overlay.classList.add('open');
     overlay.setAttribute('aria-hidden', 'false');
     closeBtn.focus();
   }
 
   function closeMenu() {
+    vistaActual++;
     overlay.classList.remove('open');
     overlay.setAttribute('aria-hidden', 'true');
     if (lastTrigger) lastTrigger.focus();
